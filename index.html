@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow Field</title>
+<style>
+  :root {
+    --panel: #131318;
+    --panel-2: #1b1b22;
+    --line: #2a2a34;
+    --text: #e8e8ef;
+    --muted: #8b8b9a;
+    --accent: #06ffa5;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%;
+    background: #0a0a0d;
+    color: var(--text);
+    font: 13px/1.4 ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  #app { display: flex; height: 100%; }
+
+  /* ---- control panel ---- */
+  #panel {
+    width: 268px; flex: none;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 16px 16px 20px;
+    overflow-y: auto;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  h1 {
+    font-size: 15px; margin: 0; letter-spacing: .08em; text-transform: uppercase;
+    font-weight: 600;
+  }
+  h1 span { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 11.5px; margin: -8px 0 0; }
+  .group { display: flex; flex-direction: column; gap: 10px; }
+  .sep { height: 1px; background: var(--line); margin: 2px 0; }
+
+  label { display: block; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .row span:first-child { color: var(--muted); font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; }
+  .val { font-variant-numeric: tabular-nums; color: var(--text); font-size: 11.5px; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 3px; border-radius: 2px;
+    background: var(--line); outline: none; margin: 0;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 13px; height: 13px; border-radius: 50%;
+    background: var(--text); cursor: pointer; border: none;
+    transition: background .15s;
+  }
+  input[type=range]:hover::-webkit-slider-thumb { background: var(--accent); }
+  input[type=range]::-moz-range-thumb {
+    width: 13px; height: 13px; border-radius: 50%;
+    background: var(--text); cursor: pointer; border: none;
+  }
+
+  select {
+    width: 100%; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 7px 8px; font: inherit; cursor: pointer;
+  }
+  select:focus { outline: 1px solid var(--accent); }
+
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 9px 8px; font: inherit; cursor: pointer;
+    transition: border-color .15s, color .15s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.wide { grid-column: 1 / -1; }
+  button.primary { background: var(--accent); color: #04120c; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { color: #04120c; filter: brightness(1.1); }
+  kbd {
+    font: 10px ui-monospace, monospace; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 3px;
+    padding: 0 3px; margin-left: 4px;
+  }
+  #stats {
+    margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line);
+    color: var(--muted); font: 11px ui-monospace, monospace;
+    display: flex; justify-content: space-between;
+  }
+
+  /* ---- canvas stage ---- */
+  #stage { position: relative; flex: 1; min-width: 0; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #art { cursor: crosshair; }
+  #overlay { pointer-events: none; }
+
+  @media (max-width: 760px) {
+    #app { flex-direction: column; }
+    #panel { width: 100%; height: 46%; border-right: none; border-bottom: 1px solid var(--line); }
+    #stage { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <h1>Flow<span>·</span>Field</h1>
+    <p class="hint">Click the canvas to drop an attractor. Shift-click for a repeller.</p>
+
+    <div class="group">
+      <label>
+        <div class="row"><span>Particles</span><span class="val" id="v-count"></span></div>
+        <input autocomplete="off" type="range" id="count" min="200" max="20000" step="100">
+      </label>
+      <label>
+        <div class="row"><span>Detail</span><span class="val" id="v-scale"></span></div>
+        <input autocomplete="off" type="range" id="scale" min="2" max="120" step="1">
+      </label>
+      <label>
+        <div class="row"><span>Turbulence</span><span class="val" id="v-turb"></span></div>
+        <input autocomplete="off" type="range" id="turb" min="0.2" max="8" step="0.1">
+      </label>
+      <label>
+        <div class="row"><span>Speed</span><span class="val" id="v-speed"></span></div>
+        <input autocomplete="off" type="range" id="speed" min="0.1" max="6" step="0.1">
+      </label>
+      <label>
+        <div class="row"><span>Evolve</span><span class="val" id="v-evolve"></span></div>
+        <input autocomplete="off" type="range" id="evolve" min="0" max="100" step="1">
+      </label>
+    </div>
+
+    <div class="sep"></div>
+
+    <div class="group">
+      <label>
+        <div class="row"><span>Trail fade</span><span class="val" id="v-fade"></span></div>
+        <input autocomplete="off" type="range" id="fade" min="0" max="120" step="1">
+      </label>
+      <label>
+        <div class="row"><span>Stroke width</span><span class="val" id="v-width"></span></div>
+        <input autocomplete="off" type="range" id="width" min="0.2" max="4" step="0.1">
+      </label>
+      <label>
+        <div class="row"><span>Opacity</span><span class="val" id="v-alpha"></span></div>
+        <input autocomplete="off" type="range" id="alpha" min="2" max="100" step="1">
+      </label>
+      <label>
+        <div class="row"><span>Palette</span><span class="val"></span></div>
+        <select autocomplete="off" id="palette"></select>
+      </label>
+    </div>
+
+    <div class="sep"></div>
+
+    <div class="btns">
+      <button id="pause">Pause<kbd>space</kbd></button>
+      <button id="clear">Clear<kbd>C</kbd></button>
+      <button id="reseed">New seed<kbd>R</kbd></button>
+      <button id="drop">Clear pins</button>
+      <button class="wide primary" id="save">Save PNG<kbd>S</kbd></button>
+    </div>
+
+    <div id="stats"><span id="fps">–</span><span id="pins">0 pins</span></div>
+  </aside>
+
+  <div id="stage">
+    <canvas id="art"></canvas>
+    <canvas id="overlay"></canvas>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ *
+ * Seeded 3D simplex noise (Gustavson's algorithm, seeded permutation)
+ * ------------------------------------------------------------------ */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const GRAD3 = new Float32Array([
+  1,1,0, -1,1,0, 1,-1,0, -1,-1,0,
+  1,0,1, -1,0,1, 1,0,-1, -1,0,-1,
+  0,1,1, 0,-1,1, 0,1,-1, 0,-1,-1
+]);
+const F3 = 1 / 3, G3 = 1 / 6;
+
+function makeNoise3(seed) {
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  const rand = mulberry32(seed);
+  for (let i = 255; i > 0; i--) {           // Fisher-Yates on the permutation
+    const j = (rand() * (i + 1)) | 0;
+    const t = p[i]; p[i] = p[j]; p[j] = t;
+  }
+  const perm = new Uint8Array(512), permMod12 = new Uint8Array(512);
+  for (let i = 0; i < 512; i++) { perm[i] = p[i & 255]; permMod12[i] = perm[i] % 12; }
+
+  return function noise3(xin, yin, zin) {
+    let n0 = 0, n1 = 0, n2 = 0, n3 = 0;
+    const s = (xin + yin + zin) * F3;
+    const i = Math.floor(xin + s), j = Math.floor(yin + s), k = Math.floor(zin + s);
+    const t = (i + j + k) * G3;
+    const x0 = xin - (i - t), y0 = yin - (j - t), z0 = zin - (k - t);
+
+    let i1, j1, k1, i2, j2, k2;
+    if (x0 >= y0) {
+      if (y0 >= z0)      { i1=1; j1=0; k1=0; i2=1; j2=1; k2=0; }
+      else if (x0 >= z0) { i1=1; j1=0; k1=0; i2=1; j2=0; k2=1; }
+      else               { i1=0; j1=0; k1=1; i2=1; j2=0; k2=1; }
+    } else {
+      if (y0 < z0)       { i1=0; j1=0; k1=1; i2=0; j2=1; k2=1; }
+      else if (x0 < z0)  { i1=0; j1=1; k1=0; i2=0; j2=1; k2=1; }
+      else               { i1=0; j1=1; k1=0; i2=1; j2=1; k2=0; }
+    }
+
+    const x1 = x0 - i1 + G3,     y1 = y0 - j1 + G3,     z1 = z0 - k1 + G3;
+    const x2 = x0 - i2 + 2 * G3, y2 = y0 - j2 + 2 * G3, z2 = z0 - k2 + 2 * G3;
+    const x3 = x0 - 1 + 3 * G3,  y3 = y0 - 1 + 3 * G3,  z3 = z0 - 1 + 3 * G3;
+
+    const ii = i & 255, jj = j & 255, kk = k & 255;
+    const gi0 = permMod12[ii + perm[jj + perm[kk]]] * 3;
+    const gi1 = permMod12[ii + i1 + perm[jj + j1 + perm[kk + k1]]] * 3;
+    const gi2 = permMod12[ii + i2 + perm[jj + j2 + perm[kk + k2]]] * 3;
+    const gi3 = permMod12[ii + 1 + perm[jj + 1 + perm[kk + 1]]] * 3;
+
+    let t0 = 0.6 - x0*x0 - y0*y0 - z0*z0;
+    if (t0 > 0) { t0 *= t0; n0 = t0 * t0 * (GRAD3[gi0]*x0 + GRAD3[gi0+1]*y0 + GRAD3[gi0+2]*z0); }
+    let t1 = 0.6 - x1*x1 - y1*y1 - z1*z1;
+    if (t1 > 0) { t1 *= t1; n1 = t1 * t1 * (GRAD3[gi1]*x1 + GRAD3[gi1+1]*y1 + GRAD3[gi1+2]*z1); }
+    let t2 = 0.6 - x2*x2 - y2*y2 - z2*z2;
+    if (t2 > 0) { t2 *= t2; n2 = t2 * t2 * (GRAD3[gi2]*x2 + GRAD3[gi2+1]*y2 + GRAD3[gi2+2]*z2); }
+    let t3 = 0.6 - x3*x3 - y3*y3 - z3*z3;
+    if (t3 > 0) { t3 *= t3; n3 = t3 * t3 * (GRAD3[gi3]*x3 + GRAD3[gi3+1]*y3 + GRAD3[gi3+2]*z3); }
+
+    return 32 * (n0 + n1 + n2 + n3);        // roughly [-1, 1]
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Palettes
+ * ------------------------------------------------------------------ */
+const PALETTES = [
+  { name: "Ember",  bg: "#0d0806", colors: ["#ff6b35", "#f7931e", "#ffd166", "#ef476f", "#c1121f"] },
+  { name: "Neon",   bg: "#05020a", colors: ["#ff006e", "#8338ec", "#3a86ff", "#06ffa5", "#ffbe0b"] },
+  { name: "Glacier",bg: "#04080f", colors: ["#a8dadc", "#457b9d", "#e0fbfc", "#3d5a80", "#98c1d9"] },
+  { name: "Moss",   bg: "#07120c", colors: ["#95d5b2", "#52b788", "#2d6a4f", "#d8f3dc", "#74c69d"] },
+  { name: "Blueprint", bg: "#f2efe9", colors: ["#1d3557", "#e63946", "#457b9d", "#2a9d8f", "#264653"] },
+  { name: "Bone",   bg: "#000000", colors: ["#ffffff", "#d0d0d0", "#8a8a8a"] },
+];
+
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgba(hex, a) {
+  const [r, g, b] = hexToRgb(hex);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+/* ------------------------------------------------------------------ *
+ * State
+ * ------------------------------------------------------------------ */
+const art = document.getElementById("art");
+const overlay = document.getElementById("overlay");
+const actx = art.getContext("2d", { alpha: false });
+const octx = overlay.getContext("2d");
+
+const cfg = {
+  count: 3000,
+  scale: 22,      // slider units -> noise frequency
+  turb: 2.4,
+  speed: 1.6,
+  evolve: 18,     // slider units -> z drift per frame
+  fade: 40,       // slider units -> background alpha per frame
+  width: 0.8,
+  alpha: 22,      // slider units -> stroke alpha percent
+  palette: 0,
+};
+
+let noise3 = makeNoise3(Date.now() & 0xffff);
+let particles = [];
+let buckets = [];
+let pins = [];            // {x, y, sign} in CSS pixels
+let W = 0, H = 0, dpr = 1;
+let z = 0;
+let running = true;
+let frames = 0, lastFpsAt = performance.now();
+
+const pal = () => PALETTES[cfg.palette];
+
+/* ------------------------------------------------------------------ *
+ * Sizing — preserve existing art across resizes
+ * ------------------------------------------------------------------ */
+function resize() {
+  const stage = document.getElementById("stage");
+  const w = Math.max(1, stage.clientWidth);
+  const h = Math.max(1, stage.clientHeight);
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  const prev = (W && H) ? (() => {
+    const c = document.createElement("canvas");
+    c.width = art.width; c.height = art.height;
+    c.getContext("2d").drawImage(art, 0, 0);
+    return c;
+  })() : null;
+
+  W = w; H = h;
+  art.width = overlay.width = Math.round(w * dpr);
+  art.height = overlay.height = Math.round(h * dpr);
+  actx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  actx.lineCap = "round";
+
+  actx.fillStyle = pal().bg;
+  actx.fillRect(0, 0, W, H);
+  if (prev) actx.drawImage(prev, 0, 0, W, H);
+  drawOverlay();
+}
+
+/* ------------------------------------------------------------------ *
+ * Particles
+ * ------------------------------------------------------------------ */
+function spawn(p) {
+  p.x = Math.random() * W;
+  p.y = Math.random() * H;
+  p.px = p.x; p.py = p.y;
+  p.life = 40 + Math.random() * 160;
+  return p;
+}
+
+function rebuild() {
+  const colors = pal().colors;
+  while (particles.length < cfg.count) particles.push(spawn({ ci: 0 }));
+  particles.length = cfg.count;
+  buckets = colors.map(() => []);
+  for (let i = 0; i < particles.length; i++) {
+    particles[i].ci = i % colors.length;
+    buckets[particles[i].ci].push(particles[i]);
+  }
+}
+
+function clearArt() {
+  actx.fillStyle = pal().bg;
+  actx.fillRect(0, 0, W, H);
+  for (const p of particles) spawn(p);
+}
+
+/* ------------------------------------------------------------------ *
+ * Frame
+ * ------------------------------------------------------------------ */
+function step() {
+  const freq = cfg.scale / 20000;             // 0.0001 .. 0.006
+  const angMul = cfg.turb * Math.PI;
+  const spd = cfg.speed;
+  const strokeA = cfg.alpha / 100;
+  const colors = pal().colors;
+
+  if (cfg.fade > 0) {
+    actx.fillStyle = rgba(pal().bg, cfg.fade / 1000);
+    actx.fillRect(0, 0, W, H);
+  }
+
+  actx.lineWidth = cfg.width;
+
+  for (let b = 0; b < buckets.length; b++) {
+    actx.strokeStyle = rgba(colors[b], strokeA);
+    actx.beginPath();
+    const bucket = buckets[b];
+
+    for (let i = 0; i < bucket.length; i++) {
+      const p = bucket[i];
+      const a = noise3(p.x * freq, p.y * freq, z) * angMul;
+      let vx = Math.cos(a) * spd;
+      let vy = Math.sin(a) * spd;
+
+      for (let k = 0; k < pins.length; k++) {
+        const pin = pins[k];
+        const dx = pin.x - p.x, dy = pin.y - p.y;
+        const d2 = dx * dx + dy * dy + 400;
+        const f = (pin.sign * 9000) / d2;
+        const d = Math.sqrt(d2);
+        vx += (dx / d) * f;
+        vy += (dy / d) * f;
+      }
+
+      p.px = p.x; p.py = p.y;
+      p.x += vx; p.y += vy;
+      p.life--;
+
+      if (p.x < -20 || p.x > W + 20 || p.y < -20 || p.y > H + 20 || p.life <= 0) {
+        spawn(p);
+        continue;                              // no stroke across a teleport
+      }
+      actx.moveTo(p.px, p.py);
+      actx.lineTo(p.x, p.y);
+    }
+    actx.stroke();
+  }
+
+  z += cfg.evolve / 40000;
+}
+
+function loop(now) {
+  if (running) step();
+  frames++;
+  if (now - lastFpsAt > 500) {
+    document.getElementById("fps").textContent =
+      Math.round((frames * 1000) / (now - lastFpsAt)) + " fps";
+    frames = 0; lastFpsAt = now;
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ------------------------------------------------------------------ *
+ * Overlay (pin markers — kept off the artwork so exports stay clean)
+ * ------------------------------------------------------------------ */
+function drawOverlay() {
+  octx.clearRect(0, 0, W, H);
+  for (const pin of pins) {
+    octx.strokeStyle = pin.sign > 0 ? "rgba(6,255,165,.85)" : "rgba(255,0,110,.85)";
+    octx.lineWidth = 1.5;
+    octx.beginPath();
+    octx.arc(pin.x, pin.y, 9, 0, Math.PI * 2);
+    octx.stroke();
+    octx.beginPath();
+    octx.moveTo(pin.x - 4, pin.y);
+    octx.lineTo(pin.x + 4, pin.y);
+    if (pin.sign > 0) { octx.moveTo(pin.x, pin.y - 4); octx.lineTo(pin.x, pin.y + 4); }
+    octx.stroke();
+  }
+  document.getElementById("pins").textContent =
+    pins.length + (pins.length === 1 ? " pin" : " pins");
+}
+
+/* ------------------------------------------------------------------ *
+ * Controls
+ * ------------------------------------------------------------------ */
+const fmt = {
+  count: v => v,
+  scale: v => (v / 20000).toFixed(5),
+  turb:  v => v.toFixed(1) + "×",
+  speed: v => v.toFixed(1),
+  evolve:v => v === 0 ? "frozen" : v + "%",
+  fade:  v => v === 0 ? "off" : (v / 10).toFixed(1) + "%",
+  width: v => v.toFixed(1) + "px",
+  alpha: v => v + "%",
+};
+
+function bindSlider(key) {
+  const el = document.getElementById(key);
+  const out = document.getElementById("v-" + key);
+  el.value = cfg[key];
+  out.textContent = fmt[key](cfg[key]);
+  el.addEventListener("input", () => {
+    cfg[key] = parseFloat(el.value);
+    out.textContent = fmt[key](cfg[key]);
+    if (key === "count") rebuild();
+  });
+}
+["count", "scale", "turb", "speed", "evolve", "fade", "width", "alpha"].forEach(bindSlider);
+
+const palSel = document.getElementById("palette");
+PALETTES.forEach((p, i) => {
+  const o = document.createElement("option");
+  o.value = i; o.textContent = p.name;
+  palSel.appendChild(o);
+});
+palSel.value = cfg.palette;
+palSel.addEventListener("change", () => {
+  cfg.palette = parseInt(palSel.value, 10);
+  rebuild();
+  clearArt();
+});
+
+document.getElementById("pause").addEventListener("click", togglePause);
+document.getElementById("clear").addEventListener("click", clearArt);
+document.getElementById("reseed").addEventListener("click", reseed);
+document.getElementById("drop").addEventListener("click", () => { pins = []; drawOverlay(); });
+document.getElementById("save").addEventListener("click", savePng);
+
+function togglePause() {
+  running = !running;
+  document.getElementById("pause").innerHTML =
+    (running ? "Pause" : "Resume") + '<kbd>space</kbd>';
+}
+function reseed() {
+  noise3 = makeNoise3((Math.random() * 65536) | 0);
+  clearArt();
+}
+function savePng() {
+  const a = document.createElement("a");
+  a.download = "flowfield-" + Date.now() + ".png";
+  a.href = art.toDataURL("image/png");
+  a.click();
+}
+
+art.addEventListener("pointerdown", e => {
+  const r = art.getBoundingClientRect();
+  pins.push({ x: e.clientX - r.left, y: e.clientY - r.top, sign: e.shiftKey ? -1 : 1 });
+  drawOverlay();
+});
+
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const k = e.key.toLowerCase();
+  if (k === " " || e.code === "Space") { e.preventDefault(); togglePause(); }
+  else if (k === "c") clearArt();
+  else if (k === "r") reseed();
+  else if (k === "s") savePng();
+});
+
+let resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(resize, 120);
+});
+
+/* ------------------------------------------------------------------ *
+ * Go
+ * ------------------------------------------------------------------ */
+resize();
+rebuild();
+clearArt();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
