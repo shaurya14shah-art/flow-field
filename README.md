@@ -6,7 +6,7 @@ trails behind them. Tweak the sliders and it turns into something different.
 No build step, no dependencies. Open `index.html` in a browser.
 
 ```bash
-open index.html
+open /Users/shauryashah/AG/flow-field/index.html
 ```
 
 ## How it works
